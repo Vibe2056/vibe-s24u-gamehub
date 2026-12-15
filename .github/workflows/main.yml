@@ -46,7 +46,7 @@ jobs:
             "cmake;3.22.1" \
             "ndk;27.0.12077973"
 
-      - name: Shallow Checkout Upstream coffincolors/winlator (Pinned cmod_bionic)
+      - name: Shallow Checkout Upstream coffincolors/winlator + Native Submodules
         run: |
           mkdir -p winlator-src
           cd winlator-src
@@ -54,6 +54,15 @@ jobs:
           git remote add origin "$UPSTREAM_REPO"
           git fetch --depth 1 origin "$UPSTREAM_COMMIT"
           git checkout --detach FETCH_HEAD
+          git submodule update --init --recursive --depth 1 || git submodule update --init --recursive || true
+          if [ ! -f app/src/main/cpp/OpenXR-SDK/CMakeLists.txt ]; then
+            rm -rf app/src/main/cpp/OpenXR-SDK
+            git clone --depth 1 https://github.com/KhronosGroup/OpenXR-SDK.git app/src/main/cpp/OpenXR-SDK
+          fi
+          if [ ! -f app/src/main/cpp/sdl2/CMakeLists.txt ]; then
+            rm -rf app/src/main/cpp/sdl2
+            git clone --depth 1 --branch SDL2 https://github.com/libsdl-org/SDL.git app/src/main/cpp/sdl2
+          fi
 
       - name: Apply VIBE S24 Ultra Low-RAM & AAA Optimization Overlay
         run: |
