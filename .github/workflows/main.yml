@@ -55,12 +55,18 @@ jobs:
           git fetch --depth 1 origin "$UPSTREAM_COMMIT"
           git checkout --detach FETCH_HEAD
 
-      - name: Apply VIBE S24 Ultra Low-RAM & AAA Optimization Overlay
+           - name: Apply VIBE S24 Ultra Low-RAM & AAA Optimization Overlay
         run: |
-          python3 scripts/apply-s24u-overlay.py --target ./winlator-src --overlay ./overlay
-          # Verify idempotency (second run must succeed cleanly)
-          python3 scripts/apply-s24u-overlay.py --target ./winlator-src --overlay ./overlay
-
+          if [ -f "scripts/apply-s24u-overlay.py" ]; then
+            OVERLAY_ROOT="."
+          elif [ -f "s24u-gamehub/scripts/apply-s24u-overlay.py" ]; then
+            OVERLAY_ROOT="./s24u-gamehub"
+          else
+            echo "ERROR: Could not find scripts/apply-s24u-overlay.py"
+            exit 1
+          fi
+          python3 "$OVERLAY_ROOT/scripts/apply-s24u-overlay.py" --target ./winlator-src --overlay "$OVERLAY_ROOT/overlay"
+          python3 "$OVERLAY_ROOT/scripts/apply-s24u-overlay.py" --target ./winlator-src --overlay "$OVERLAY_ROOT/overlay"
       - name: Build arm64-v8a Debug APK
         working-directory: ./winlator-src
         run: |
