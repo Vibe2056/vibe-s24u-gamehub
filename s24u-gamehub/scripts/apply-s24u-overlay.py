@@ -89,6 +89,16 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
             ),
             (
                 '        <activity\n'
+                '            android:name="com.winlator.cmod.MainActivity"\n'
+                '            android:theme="@style/AppTheme.Dark"\n'
+                '            android:screenOrientation="sensor"',
+                '        <activity\n'
+                '            android:name="com.winlator.cmod.MainActivity"\n'
+                '            android:theme="@style/AppTheme.Dark"\n'
+                '            android:screenOrientation="sensorLandscape"',
+            ),
+            (
+                '        <activity\n'
                 '            android:name="com.winlator.cmod.XServerDisplayActivity"\n'
                 '            android:theme="@style/AppThemeFullscreen"\n'
                 '            android:launchMode="singleTask"',
@@ -100,6 +110,71 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
             ),
         ],
         "AndroidManifest.xml",
+    )
+
+    # 2b. MainActivity.java — Fix Android 11-17 storage permission deadlock + launch VIBE Console Home by default
+    patch_file(
+        target_dir / "app/src/main/java/com/winlator/cmod/MainActivity.java",
+        [
+            (
+                "import com.winlator.cmod.xenvironment.ImageFsInstaller;",
+                "import com.winlator.cmod.s24u.VibeConsoleFragment;\nimport com.winlator.cmod.xenvironment.ImageFsInstaller;",
+            ),
+            (
+                '        isDarkMode = sharedPreferences.getBoolean("dark_mode", false);',
+                '        isDarkMode = sharedPreferences.getBoolean("dark_mode", true);',
+            ),
+            (
+                "        for (Fragment fragment : fragments) {\n"
+                "            if (fragment instanceof ContainersFragment && fragment.isVisible()) {\n"
+                "                finish();\n"
+                "                return;\n"
+                "            }\n"
+                "        }\n\n"
+                "        show(new ContainersFragment(), true);  // Pass `true` to trigger the reverse animation",
+                "        for (Fragment fragment : fragments) {\n"
+                "            if ((fragment instanceof VibeConsoleFragment || fragment instanceof ContainersFragment) && fragment.isVisible()) {\n"
+                "                finish();\n"
+                "                return;\n"
+                "            }\n"
+                "        }\n\n"
+                "        show(new VibeConsoleFragment(), true);  // Return to VIBE Console Home",
+            ),
+            (
+                "    private boolean requestAppPermissions() {\n"
+                "        boolean hasWritePermission = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;\n"
+                "        boolean hasReadPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;\n"
+                "        boolean hasManageStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager();\n\n"
+                "        if (hasWritePermission && hasReadPermission && hasManageStoragePermission) {\n"
+                "            return false; // All permissions are granted\n"
+                "        }\n\n"
+                "        if (!hasWritePermission || !hasReadPermission) {\n"
+                "            String[] permissions = new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};\n"
+                "            ActivityCompat.requestPermissions(this, permissions, PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE);\n"
+                "        }\n\n"
+                "        return true; // Permissions are still being requested\n"
+                "    }",
+                "    private boolean requestAppPermissions() {\n"
+                "        boolean hasWritePermission = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;\n"
+                "        boolean hasReadPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;\n\n"
+                "        if (!hasWritePermission || !hasReadPermission) {\n"
+                "            String[] permissions = new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};\n"
+                "            ActivityCompat.requestPermissions(this, permissions, PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE);\n"
+                "            return true;\n"
+                "        }\n\n"
+                "        return false;\n"
+                "    }",
+            ),
+            (
+                "            case R.id.main_menu_containers:\n"
+                "                show(new ContainersFragment(), false);  // Forward animation\n"
+                "                break;",
+                "            case R.id.main_menu_containers:\n"
+                "                show(new VibeConsoleFragment(), false);  // VIBE Console Home\n"
+                "                break;",
+            ),
+        ],
+        "MainActivity.java",
     )
 
     # 3. Container.java — S24U unified-RAM caps, Adreno 750 GMEM, big-core CPU affinity (2-7), lean HUD
@@ -292,6 +367,17 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
             (
                 "import com.winlator.cmod.xenvironment.ImageFs;",
                 "import com.winlator.cmod.s24u.S24ULaunchHelper;\nimport com.winlator.cmod.s24u.S24UProfileManager;\nimport com.winlator.cmod.s24u.VibeDriverHub;\nimport com.winlator.cmod.xenvironment.ImageFs;",
+            ),
+            (
+                "            case R.id.containers_menu_add:\n"
+                "                if (!ImageFs.find(getContext()).isValid()) return false;",
+                "            case R.id.containers_menu_add:\n"
+                "                if (!ImageFs.find(getContext()).isValid()) {\n"
+                "                    if (getActivity() instanceof MainActivity) {\n"
+                "                        com.winlator.cmod.xenvironment.ImageFsInstaller.installIfNeeded((MainActivity) getActivity(), null);\n"
+                "                    }\n"
+                "                    return true;\n"
+                "                }",
             ),
             (
                 '        intent.putExtra("shortcut_path", s.file.getPath());\n'
