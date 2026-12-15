@@ -20,7 +20,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -61,10 +60,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * GameHub-Lite / Console-style Home Dashboard for VIBE GameHub on Galaxy S24 Ultra.
- * Features animated neon backdrop, horizontal snap game/container cards, spring-animated
- * classic gaming controls, 1-tap RDR2/Spider-Man/AAA quick-create, live RAM/Temp pills,
- * and zero-MB launcher teardown when launching games into :game.
+ * VIBE GameHub Console Dashboard (GameHub Lite / Steam Deck style) for Galaxy S24 Ultra.
+ * Features dynamic per-game cinematic theme shifts, custom stylized vector cover art,
+ * separate RAM & Storage telemetry pills, custom VIBE Command Center (Frame Gen, FSR/CAS,
+ * Adreno 750 Turnip GMEM, FEXCore Fast-Math), and zero-MB launcher teardown into :game.
  */
 public class VibeConsoleFragment extends Fragment {
     private static final int TAB_ALL = 0;
@@ -75,9 +74,11 @@ public class VibeConsoleFragment extends Fragment {
     private ContainerManager containerManager;
     private ContentsManager contentsManager;
     private PreloaderDialog preloaderDialog;
+    private VibeBackdropView backdropView;
     private RecyclerView carousel;
     private ConsoleCardAdapter adapter;
     private TextView tvRamPill;
+    private TextView tvDiskPill;
     private TextView tvBatPill;
     private TextView tvDriverPill;
     private TextView tvSelectedTitle;
@@ -112,13 +113,15 @@ public class VibeConsoleFragment extends Fragment {
         final String specs;
         final int gradStart;
         final int gradEnd;
+        final int accentColor;
         final Bitmap icon;
         final Shortcut shortcut;
         final Container container;
         final JSONObject presetJson;
 
         ConsoleItem(ItemKind kind, String title, String badge, String subtitle, String specs,
-                    int gradStart, int gradEnd, Bitmap icon, Shortcut shortcut, Container container, JSONObject presetJson) {
+                    int gradStart, int gradEnd, int accentColor, Bitmap icon,
+                    Shortcut shortcut, Container container, JSONObject presetJson) {
             this.kind = kind;
             this.title = title;
             this.badge = badge;
@@ -126,6 +129,7 @@ public class VibeConsoleFragment extends Fragment {
             this.specs = specs;
             this.gradStart = gradStart;
             this.gradEnd = gradEnd;
+            this.accentColor = accentColor;
             this.icon = icon;
             this.shortcut = shortcut;
             this.container = container;
@@ -152,14 +156,15 @@ public class VibeConsoleFragment extends Fragment {
         root.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 1. Animated cyberpunk/console backdrop
-        root.addView(new VibeBackdropView(ctx), new FrameLayout.LayoutParams(
+        // 1. Dynamic animated cinematic backdrop
+        backdropView = new VibeBackdropView(ctx);
+        root.addView(backdropView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 2. Main vertical console chrome (Header + Tabs + Carousel + Bottom Action Dock)
+        // 2. Main console chrome
         LinearLayout shell = new LinearLayout(ctx);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setPadding(dp(18), dp(12), dp(18), dp(14));
+        shell.setPadding(dp(18), dp(10), dp(18), dp(12));
         root.addView(shell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -169,7 +174,7 @@ public class VibeConsoleFragment extends Fragment {
         // 3. Horizontal GameHub-style Card Carousel
         carousel = new RecyclerView(ctx);
         carousel.setClipToPadding(false);
-        carousel.setPadding(dp(6), dp(8), dp(6), dp(8));
+        carousel.setPadding(dp(4), dp(8), dp(4), dp(8));
         LinearLayoutManager lm = new LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false);
         carousel.setLayoutManager(lm);
         adapter = new ConsoleCardAdapter();
@@ -178,16 +183,15 @@ public class VibeConsoleFragment extends Fragment {
 
         LinearLayout.LayoutParams carouselLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        carouselLp.topMargin = dp(6);
+        carouselLp.topMargin = dp(4);
         shell.addView(carousel, carouselLp);
 
         // 4. Bottom Classic Gaming Action Dock
         shell.addView(buildActionDock(ctx));
 
-        // Entrance animation
         shell.setAlpha(0f);
         shell.setTranslationY(dp(14));
-        shell.animate().alpha(1f).translationY(0f).setDuration(380L).start();
+        shell.animate().alpha(1f).translationY(0f).setDuration(360L).start();
 
         return root;
     }
@@ -231,7 +235,6 @@ public class VibeConsoleFragment extends Fragment {
         header.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Left: VIBE Brand + S24 ULTRA chip
         LinearLayout brandBox = new LinearLayout(ctx);
         brandBox.setOrientation(LinearLayout.HORIZONTAL);
         brandBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -241,48 +244,49 @@ public class VibeConsoleFragment extends Fragment {
         tvLogo.setTextColor(Color.parseColor("#00E5FF"));
         tvLogo.setTextSize(22f);
         tvLogo.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        tvLogo.setLetterSpacing(0.18f);
+        tvLogo.setLetterSpacing(0.20f);
         brandBox.addView(tvLogo);
 
-        TextView tvDeviceChip = makePill(ctx, "S24 ULTRA · 8 GEN 3", "#1A00E5FF", "#6600E5FF", "#E0F7FA");
+        TextView tvDeviceChip = makePill(ctx, "S24 ULTRA", "#1A00E5FF", "#6600E5FF", "#E0F7FA");
         LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chipLp.leftMargin = dp(10);
+        chipLp.leftMargin = dp(8);
         brandBox.addView(tvDeviceChip, chipLp);
 
         header.addView(brandBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Right: Telemetry pills + quick buttons
+        // Right: Clear separate RAM & DISK pills + Driver Hub + VIBE Command Center (NO Cmod drawer!)
         LinearLayout rightBar = new LinearLayout(ctx);
         rightBar.setOrientation(LinearLayout.HORIZONTAL);
         rightBar.setGravity(Gravity.CENTER_VERTICAL);
 
         tvRamPill = makePill(ctx, "RAM --", "#2200E676", "#5500E676", "#00E676");
+        tvDiskPill = makePill(ctx, "DISK --", "#2200E5FF", "#5500E5FF", "#80DEEA");
         tvBatPill = makePill(ctx, "BAT --", "#22B388FF", "#55B388FF", "#D1C4E9");
-        tvDriverPill = makePill(ctx, "DRIVERS", "#229D4EDD", "#779D4EDD", "#FFFFFF");
+        tvDriverPill = makePill(ctx, "DRIVERS", "#249D4EDD", "#889D4EDD", "#FFFFFF");
         attachSpringPress(tvDriverPill);
         tvDriverPill.setOnClickListener(v -> VibeDriverHub.showDriverHubDialog(getActivity(), driverId -> {
             refreshTelemetryPills();
-            Toast.makeText(ctx, "Driver ready: " + driverId, Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, "Turnip driver ready: " + driverId, Toast.LENGTH_SHORT).show();
         }));
 
         TextView btnAdd = makePill(ctx, "+ ADD", "#3300E5FF", "#AA00E5FF", "#FFFFFF");
         attachSpringPress(btnAdd);
         btnAdd.setOnClickListener(v -> openQuickCreateChooser());
 
-        TextView btnMenu = makePill(ctx, "☰ MENU", "#26FFFFFF", "#55FFFFFF", "#FFFFFF");
-        attachSpringPress(btnMenu);
-        btnMenu.setOnClickListener(v -> {
-            if (getActivity() instanceof MainActivity) {
-                ((MainActivity) getActivity()).toggleDrawer();
-            }
-        });
+        TextView btnCommand = makePill(ctx, "⚡ ENGINE", "#339D4EDD", "#CC00E5FF", "#FFFFFF");
+        attachSpringPress(btnCommand);
+        btnCommand.setOnClickListener(v -> VibeCommandCenter.show(getActivity(), () -> {
+            refreshTelemetryPills();
+            updateSelectedDock();
+        }));
 
         addWithLeftMargin(rightBar, tvRamPill, 0);
-        addWithLeftMargin(rightBar, tvBatPill, 6);
-        addWithLeftMargin(rightBar, tvDriverPill, 8);
-        addWithLeftMargin(rightBar, btnAdd, 6);
-        addWithLeftMargin(rightBar, btnMenu, 6);
+        addWithLeftMargin(rightBar, tvDiskPill, 5);
+        addWithLeftMargin(rightBar, tvBatPill, 5);
+        addWithLeftMargin(rightBar, tvDriverPill, 6);
+        addWithLeftMargin(rightBar, btnAdd, 5);
+        addWithLeftMargin(rightBar, btnCommand, 5);
 
         header.addView(rightBar);
         return header;
@@ -294,7 +298,7 @@ public class VibeConsoleFragment extends Fragment {
         strip.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(8);
         strip.setLayoutParams(lp);
 
         String[] names = new String[]{"ALL LIBRARY", "GAMES", "CONTAINERS", "S24U QUICK-CREATE"};
@@ -302,10 +306,10 @@ public class VibeConsoleFragment extends Fragment {
             final int idx = i;
             TextView tab = new TextView(ctx);
             tab.setText(names[i]);
-            tab.setTextSize(11.5f);
+            tab.setTextSize(11f);
             tab.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             tab.setLetterSpacing(0.08f);
-            tab.setPadding(dp(14), dp(7), dp(14), dp(7));
+            tab.setPadding(dp(13), dp(6), dp(13), dp(6));
             attachSpringPress(tab);
             tab.setOnClickListener(v -> {
                 activeTab = idx;
@@ -314,7 +318,7 @@ public class VibeConsoleFragment extends Fragment {
                 reloadLibrary();
             });
             tabViews[i] = tab;
-            addWithLeftMargin(strip, tab, i == 0 ? 0 : 8);
+            addWithLeftMargin(strip, tab, i == 0 ? 0 : 7);
         }
         updateTabVisuals();
         return strip;
@@ -326,12 +330,12 @@ public class VibeConsoleFragment extends Fragment {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(18));
             if (active) {
-                bg.setColor(Color.parseColor("#2E00E5FF"));
+                bg.setColor(Color.parseColor("#3200E5FF"));
                 bg.setStroke(dp(1), Color.parseColor("#00E5FF"));
                 tabViews[i].setTextColor(Color.WHITE);
             } else {
                 bg.setColor(Color.parseColor("#14FFFFFF"));
-                bg.setStroke(dp(1), Color.parseColor("#22FFFFFF"));
+                bg.setStroke(dp(1), Color.parseColor("#24FFFFFF"));
                 tabViews[i].setTextColor(Color.parseColor("#90A4AE"));
             }
             tabViews[i].setBackground(bg);
@@ -342,27 +346,26 @@ public class VibeConsoleFragment extends Fragment {
         LinearLayout dock = new LinearLayout(ctx);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
-        dock.setPadding(dp(14), dp(10), dp(14), dp(10));
+        dock.setPadding(dp(14), dp(9), dp(14), dp(9));
 
         GradientDrawable dockBg = new GradientDrawable();
         dockBg.setCornerRadius(dp(16));
-        dockBg.setColor(Color.parseColor("#CC0D1322"));
-        dockBg.setStroke(dp(1), Color.parseColor("#3300E5FF"));
+        dockBg.setColor(Color.parseColor("#D80C1221"));
+        dockBg.setStroke(dp(1), Color.parseColor("#3800E5FF"));
         dock.setBackground(dockBg);
 
         LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dockLp.topMargin = dp(8);
+        dockLp.topMargin = dp(6);
         dock.setLayoutParams(dockLp);
 
-        // Selected item summary
         LinearLayout infoCol = new LinearLayout(ctx);
         infoCol.setOrientation(LinearLayout.VERTICAL);
 
         tvSelectedTitle = new TextView(ctx);
         tvSelectedTitle.setText("VIBE S24 ULTRA");
         tvSelectedTitle.setTextColor(Color.WHITE);
-        tvSelectedTitle.setTextSize(15f);
+        tvSelectedTitle.setTextSize(14.5f);
         tvSelectedTitle.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         tvSelectedTitle.setSingleLine(true);
         tvSelectedTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -370,17 +373,17 @@ public class VibeConsoleFragment extends Fragment {
 
         tvSelectedMeta = new TextView(ctx);
         tvSelectedMeta.setText("Select a game card or create an S24U container");
-        tvSelectedMeta.setTextColor(Color.parseColor("#90A4AE"));
-        tvSelectedMeta.setTextSize(11f);
+        tvSelectedMeta.setTextColor(Color.parseColor("#80DEEA"));
+        tvSelectedMeta.setTextSize(10.5f);
+        tvSelectedMeta.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL));
         tvSelectedMeta.setSingleLine(true);
         tvSelectedMeta.setEllipsize(TextUtils.TruncateAt.END);
         infoCol.addView(tvSelectedMeta);
 
         dock.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Tactile gaming action buttons
         btnPlay = makePrimaryPlayButton(ctx, "▶ PLAY");
-        btnTune = makeDockButton(ctx, "⚡ AUTO-TUNE", "#269D4EDD", "#AA9D4EDD");
+        btnTune = makeDockButton(ctx, "⚡ TUNE & FG", "#289D4EDD", "#AA9D4EDD");
         btnEdit = makeDockButton(ctx, "⚙ CONFIG", "#22FFFFFF", "#55FFFFFF");
         btnDelete = makeDockButton(ctx, "✕ REMOVE", "#26FF5252", "#88FF5252");
 
@@ -390,9 +393,9 @@ public class VibeConsoleFragment extends Fragment {
         btnDelete.setOnClickListener(v -> handleDeleteAction());
 
         addWithLeftMargin(dock, btnPlay, 8);
-        addWithLeftMargin(dock, btnTune, 8);
-        addWithLeftMargin(dock, btnEdit, 8);
-        addWithLeftMargin(dock, btnDelete, 8);
+        addWithLeftMargin(dock, btnTune, 7);
+        addWithLeftMargin(dock, btnEdit, 7);
+        addWithLeftMargin(dock, btnDelete, 7);
 
         return dock;
     }
@@ -409,17 +412,15 @@ public class VibeConsoleFragment extends Fragment {
 
         if (activeTab == TAB_ALL || activeTab == TAB_GAMES) {
             for (Shortcut s : shortcuts) {
-                int[] colors = pickColorsForTitle(s.name);
+                int[] colors = pickThemeForTitle(s.name);
                 String driver = extractVersion(s.getExtra("graphicsDriverConfig", s.container.getGraphicsDriverConfig()));
                 String dx = s.getExtra("dxwrapper", s.container.getDXWrapper()).toUpperCase(Locale.ENGLISH);
                 String res = s.getExtra("screenSize", s.container.getScreenSize());
                 displayedItems.add(new ConsoleItem(
-                        ItemKind.SHORTCUT,
-                        s.name,
-                        "PC GAME",
+                        ItemKind.SHORTCUT, s.name, "PC GAME",
                         "Container: " + s.container.getName(),
                         driver + " · FEXCORE · " + dx + " · " + res,
-                        colors[0], colors[1],
+                        colors[0], colors[1], colors[2],
                         s.icon, s, s.container, null
                 ));
             }
@@ -427,46 +428,39 @@ public class VibeConsoleFragment extends Fragment {
 
         if (activeTab == TAB_ALL || activeTab == TAB_CONTAINERS) {
             for (Container c : containers) {
-                int[] colors = pickColorsForTitle(c.getName());
+                int[] colors = pickThemeForTitle(c.getName());
                 String driver = extractVersion(c.getGraphicsDriverConfig());
                 String dx = c.getDXWrapper().toUpperCase(Locale.ENGLISH);
                 displayedItems.add(new ConsoleItem(
-                        ItemKind.CONTAINER,
-                        c.getName(),
-                        "CONTAINER #" + c.id,
-                        "Windows Bionic ARM64EC Environment",
+                        ItemKind.CONTAINER, c.getName(), "CONTAINER #" + c.id,
+                        "Bionic ARM64EC Gaming Environment",
                         driver + " · " + (c.getEmulator() != null ? c.getEmulator() : "FEXCore") + " · " + dx + " · " + c.getScreenSize(),
-                        colors[0], colors[1],
+                        colors[0], colors[1], colors[2],
                         null, null, c, null
                 ));
             }
         }
 
-        // Always show 1-tap S24U Quick-Create cards when library is empty OR on the Presets tab
         boolean showQuickStart = (activeTab == TAB_PRESETS) || displayedItems.isEmpty();
         if (showQuickStart) {
             for (JSONObject p : presets) {
                 String name = p.optString("name", "S24U Preset");
-                int[] colors = pickColorsForTitle(name);
+                int[] colors = pickThemeForTitle(name);
                 String dx = p.optString("dxwrapper", "dxvk").toUpperCase(Locale.ENGLISH);
                 String res = p.optString("screenSize", "1280x720");
                 displayedItems.add(new ConsoleItem(
-                        ItemKind.QUICK_PRESET,
-                        name,
-                        "1-TAP S24U SETUP",
+                        ItemKind.QUICK_PRESET, name, "1-TAP S24U SETUP",
                         p.optString("description", "Pre-tuned for Snapdragon 8 Gen 3 & Adreno 750"),
                         "TURNIP · FEXCORE 2507 · " + dx + " · " + res,
-                        colors[0], colors[1],
+                        colors[0], colors[1], colors[2],
                         null, null, null, p
                 ));
             }
             displayedItems.add(new ConsoleItem(
-                    ItemKind.CUSTOM_CREATE,
-                    "Custom Container",
-                    "ADVANCED EDITOR",
+                    ItemKind.CUSTOM_CREATE, "Custom Container", "ADVANCED EDITOR",
                     "Configure Wine, DXVK, VKD3D, Turnip & Drives manually",
                     "BIONIC · ARM64EC · ADRENO 750",
-                    Color.parseColor("#1E293B"), Color.parseColor("#0F766E"),
+                    Color.parseColor("#1E293B"), Color.parseColor("#0F766E"), Color.parseColor("#2DD4BF"),
                     null, null, null, null
             ));
         }
@@ -480,11 +474,20 @@ public class VibeConsoleFragment extends Fragment {
     }
 
     private void updateSelectedDock() {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        String fgLabel = "off".equals(VibeEnginePrefs.getFrameGenMode(ctx)) ? "FG:OFF"
+                : ("fsr3_optiscaler".equals(VibeEnginePrefs.getFrameGenMode(ctx)) ? "FG:FSR3" : "FG:ASYNC");
+        String engineFlags = (VibeEnginePrefs.isTurnipGmem(ctx) ? "GMEM" : "SYSMEM")
+                + " · " + (VibeEnginePrefs.isFexFastMath(ctx) ? "FEX+" : "FEX")
+                + " · " + fgLabel
+                + (VibeEnginePrefs.isUpscalingCas(ctx) ? " · FSR/CAS" : "");
+
         if (displayedItems.isEmpty() || selectedIndex < 0 || selectedIndex >= displayedItems.size()) {
             tvSelectedTitle.setText("VIBE S24 ULTRA");
-            tvSelectedMeta.setText("Tap + ADD to create your first optimized container");
+            tvSelectedMeta.setText(engineFlags);
             btnPlay.setText("+ ADD");
-            btnTune.setVisibility(View.GONE);
+            btnTune.setVisibility(View.VISIBLE);
             btnEdit.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
             return;
@@ -492,7 +495,12 @@ public class VibeConsoleFragment extends Fragment {
 
         ConsoleItem item = displayedItems.get(selectedIndex);
         tvSelectedTitle.setText(item.title);
-        tvSelectedMeta.setText(item.specs);
+        tvSelectedMeta.setText(engineFlags + "  |  " + item.specs);
+
+        // Smoothly crossfade the entire console backdrop to match the selected game!
+        if (backdropView != null) {
+            backdropView.transitionTheme(item.accentColor, item.gradEnd);
+        }
 
         if (item.kind == ItemKind.SHORTCUT || item.kind == ItemKind.CONTAINER) {
             btnPlay.setText("▶ PLAY");
@@ -501,12 +509,12 @@ public class VibeConsoleFragment extends Fragment {
             btnDelete.setVisibility(item.kind == ItemKind.CONTAINER ? View.VISIBLE : View.GONE);
         } else if (item.kind == ItemKind.QUICK_PRESET) {
             btnPlay.setText("+ CREATE NOW");
-            btnTune.setVisibility(View.GONE);
+            btnTune.setVisibility(View.VISIBLE);
             btnEdit.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
         } else {
             btnPlay.setText("+ OPEN EDITOR");
-            btnTune.setVisibility(View.GONE);
+            btnTune.setVisibility(View.VISIBLE);
             btnEdit.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
         }
@@ -535,13 +543,10 @@ public class VibeConsoleFragment extends Fragment {
     }
 
     private void handleAutoTuneAction() {
-        if (displayedItems.isEmpty()) return;
-        ConsoleItem item = displayedItems.get(selectedIndex);
-        if (item.kind == ItemKind.SHORTCUT && item.shortcut != null) {
-            VibeGameAdvisor.showAdvisorForShortcut(getActivity(), item.shortcut);
-        } else if (item.kind == ItemKind.CONTAINER && item.container != null) {
-            S24UProfileManager.showPresetPickerDialog(getContext(), item.container, this::reloadLibrary);
-        }
+        VibeCommandCenter.show(getActivity(), () -> {
+            refreshTelemetryPills();
+            updateSelectedDock();
+        });
     }
 
     private void handleEditAction() {
@@ -576,12 +581,12 @@ public class VibeConsoleFragment extends Fragment {
             return;
         }
         if (getActivity() instanceof MainActivity) {
-            Toast.makeText(ctx, "Installing VIBE S24U engine files first (one-time setup)...", Toast.LENGTH_LONG).show();
+            Toast.makeText(ctx, "Unpacking VIBE Bionic + Proton 9.0 engine (one-time setup)...", Toast.LENGTH_LONG).show();
             ImageFsInstaller.installIfNeeded((MainActivity) getActivity(), () -> {
                 if (isAdded() && ImageFs.find(requireContext()).isValid()) {
                     onReady.run();
                 } else if (isAdded()) {
-                    Toast.makeText(requireContext(), "Engine install did not complete — check storage space.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(requireContext(), "Engine install incomplete — make sure you installed the full 668 MB VIBE APK.", Toast.LENGTH_LONG).show();
                 }
             });
         }
@@ -596,7 +601,7 @@ public class VibeConsoleFragment extends Fragment {
             for (int i = 0; i < presets.size(); i++) {
                 items[i] = "⚡ " + presets.get(i).optString("name", "S24U Preset");
             }
-            items[presets.size()] = "⚙ Custom Container (Advanced Winlator Editor)";
+            items[presets.size()] = "⚙ Custom Container (Advanced Editor)";
 
             new AlertDialog.Builder(ctx)
                     .setTitle("Create VIBE S24 Ultra Container")
@@ -672,7 +677,7 @@ public class VibeConsoleFragment extends Fragment {
                     reloadLibrary();
                 } else {
                     Toast.makeText(requireContext(),
-                            "Could not create container — opening advanced editor.",
+                            "Could not create container — opening editor.",
                             Toast.LENGTH_LONG).show();
                     openCustomContainerEditor();
                 }
@@ -732,8 +737,13 @@ public class VibeConsoleFragment extends Fragment {
         if (!isAdded()) return;
         S24UMemoryGuard.Snapshot snap = S24UMemoryGuard.sample(requireContext());
         double freeGb = snap.availBytes / (1024.0 * 1024.0 * 1024.0);
-        tvRamPill.setText(String.format(Locale.ENGLISH, "%.1fG FREE", freeGb));
+        tvRamPill.setText(String.format(Locale.ENGLISH, "RAM %.1fG", freeGb));
         tvRamPill.setTextColor(snap.getRamStatusColor());
+
+        double freeDisk = S24UMemoryGuard.getFreeStorageGb();
+        if (freeDisk >= 0) {
+            tvDiskPill.setText(String.format(Locale.ENGLISH, "DISK %.1fG", freeDisk));
+        }
 
         if (snap.batteryTempC > 0f) {
             tvBatPill.setText(String.format(Locale.ENGLISH, "%d%% · %.0f°C", snap.batteryPercent, snap.batteryTempC));
@@ -756,33 +766,33 @@ public class VibeConsoleFragment extends Fragment {
         return "TURNIP";
     }
 
-    private static int[] pickColorsForTitle(String title) {
+    private static int[] pickThemeForTitle(String title) {
         String lower = title != null ? title.toLowerCase(Locale.ENGLISH) : "";
         if (lower.contains("rdr") || lower.contains("red dead")) {
-            return new int[]{Color.parseColor("#7F1D1D"), Color.parseColor("#B45309")};
+            return new int[]{Color.parseColor("#6B1111"), Color.parseColor("#B45309"), Color.parseColor("#FF6D00")};
         }
         if (lower.contains("spider") || lower.contains("miles")) {
-            return new int[]{Color.parseColor("#991B1B"), Color.parseColor("#1D4ED8")};
+            return new int[]{Color.parseColor("#8E1120"), Color.parseColor("#1E3A8A"), Color.parseColor("#FF2A5F")};
         }
         if (lower.contains("gta") || lower.contains("grand theft")) {
-            return new int[]{Color.parseColor("#065F46"), Color.parseColor("#CA8A04")};
+            return new int[]{Color.parseColor("#064E3B"), Color.parseColor("#A16207"), Color.parseColor("#00E676")};
         }
         if (lower.contains("cyberpunk")) {
-            return new int[]{Color.parseColor("#854D0E"), Color.parseColor("#7E22CE")};
+            return new int[]{Color.parseColor("#713F12"), Color.parseColor("#6B21A8"), Color.parseColor("#FACC15")};
         }
         if (lower.contains("ultra-low") || lower.contains("anti-oom")) {
-            return new int[]{Color.parseColor("#1E3A8A"), Color.parseColor("#0F766E")};
+            return new int[]{Color.parseColor("#1E3A8A"), Color.parseColor("#0F766E"), Color.parseColor("#38BDF8")};
         }
-        return new int[]{Color.parseColor("#0F172A"), Color.parseColor("#0E7490")};
+        return new int[]{Color.parseColor("#0F172A"), Color.parseColor("#164E63"), Color.parseColor("#00E5FF")};
     }
 
     private TextView makePill(Context ctx, String text, String fillHex, String strokeHex, String textHex) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(Color.parseColor(textHex));
-        tv.setTextSize(10.5f);
+        tv.setTextSize(10f);
         tv.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        tv.setPadding(dp(10), dp(5), dp(10), dp(5));
+        tv.setPadding(dp(9), dp(5), dp(9), dp(5));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));
         bg.setColor(Color.parseColor(fillHex));
@@ -795,10 +805,10 @@ public class VibeConsoleFragment extends Fragment {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(Color.parseColor("#04101A"));
-        tv.setTextSize(13f);
+        tv.setTextSize(12.5f);
         tv.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         tv.setLetterSpacing(0.08f);
-        tv.setPadding(dp(20), dp(10), dp(20), dp(10));
+        tv.setPadding(dp(18), dp(10), dp(18), dp(10));
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{Color.parseColor("#00E5FF"), Color.parseColor("#7C4DFF")}
@@ -813,9 +823,9 @@ public class VibeConsoleFragment extends Fragment {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(Color.WHITE);
-        tv.setTextSize(11.5f);
+        tv.setTextSize(11f);
         tv.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        tv.setPadding(dp(13), dp(10), dp(13), dp(10));
+        tv.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
         bg.setColor(Color.parseColor(fillHex));
@@ -853,19 +863,17 @@ public class VibeConsoleFragment extends Fragment {
     private final class ConsoleCardAdapter extends RecyclerView.Adapter<ConsoleCardAdapter.CardVH> {
         final class CardVH extends RecyclerView.ViewHolder {
             final LinearLayout cardRoot;
-            final FrameLayout artBanner;
-            final ImageView ivIcon;
+            final VibeCardArtView artView;
             final TextView tvBadge;
             final TextView tvTitle;
             final TextView tvSub;
             final TextView tvSpecs;
 
-            CardVH(LinearLayout root, FrameLayout artBanner, ImageView ivIcon,
-                   TextView tvBadge, TextView tvTitle, TextView tvSub, TextView tvSpecs) {
+            CardVH(LinearLayout root, VibeCardArtView artView, TextView tvBadge,
+                   TextView tvTitle, TextView tvSub, TextView tvSpecs) {
                 super(root);
                 this.cardRoot = root;
-                this.artBanner = artBanner;
-                this.ivIcon = ivIcon;
+                this.artView = artView;
                 this.tvBadge = tvBadge;
                 this.tvTitle = tvTitle;
                 this.tvSub = tvSub;
@@ -879,40 +887,36 @@ public class VibeConsoleFragment extends Fragment {
             Context ctx = parent.getContext();
             LinearLayout card = new LinearLayout(ctx);
             card.setOrientation(LinearLayout.VERTICAL);
-            RecyclerView.LayoutParams clp = new RecyclerView.LayoutParams(dp(250), ViewGroup.LayoutParams.MATCH_PARENT);
+            RecyclerView.LayoutParams clp = new RecyclerView.LayoutParams(dp(256), ViewGroup.LayoutParams.MATCH_PARENT);
             clp.setMargins(dp(7), dp(4), dp(7), dp(4));
             card.setLayoutParams(clp);
             card.setPadding(dp(2), dp(2), dp(2), dp(2));
             attachSpringPress(card);
 
-            // Art header banner
-            FrameLayout banner = new FrameLayout(ctx);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f);
-            card.addView(banner, blp);
+            FrameLayout artContainer = new FrameLayout(ctx);
+            card.addView(artContainer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.2f));
 
-            ImageView ivIcon = new ImageView(ctx);
-            ivIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER);
-            banner.addView(ivIcon, ilp);
+            VibeCardArtView artView = new VibeCardArtView(ctx);
+            artContainer.addView(artView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             TextView tvBadge = new TextView(ctx);
             tvBadge.setTextColor(Color.WHITE);
-            tvBadge.setTextSize(9.5f);
+            tvBadge.setTextSize(9f);
             tvBadge.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
             tvBadge.setPadding(dp(8), dp(3), dp(8), dp(3));
             GradientDrawable badgeBg = new GradientDrawable();
             badgeBg.setCornerRadius(dp(8));
-            badgeBg.setColor(Color.parseColor("#88000000"));
+            badgeBg.setColor(Color.parseColor("#99000000"));
             tvBadge.setBackground(badgeBg);
             FrameLayout.LayoutParams bdgLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
             bdgLp.setMargins(dp(10), dp(10), 0, 0);
-            banner.addView(tvBadge, bdgLp);
+            artContainer.addView(tvBadge, bdgLp);
 
-            // Bottom details area
             LinearLayout body = new LinearLayout(ctx);
             body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(dp(12), dp(10), dp(12), dp(10));
+            body.setPadding(dp(12), dp(9), dp(12), dp(10));
             card.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView tvTitle = new TextView(ctx);
@@ -934,17 +938,16 @@ public class VibeConsoleFragment extends Fragment {
             body.addView(tvSub, slp);
 
             TextView tvSpecs = new TextView(ctx);
-            tvSpecs.setTextColor(Color.parseColor("#00E5FF"));
             tvSpecs.setTextSize(9.5f);
             tvSpecs.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
             tvSpecs.setMaxLines(1);
             tvSpecs.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            splp.topMargin = dp(6);
+            splp.topMargin = dp(5);
             body.addView(tvSpecs, splp);
 
-            return new CardVH(card, banner, ivIcon, tvBadge, tvTitle, tvSub, tvSpecs);
+            return new CardVH(card, artView, tvBadge, tvTitle, tvSub, tvSpecs);
         }
 
         @Override
@@ -954,36 +957,19 @@ public class VibeConsoleFragment extends Fragment {
 
             GradientDrawable cardBg = new GradientDrawable();
             cardBg.setCornerRadius(dp(16));
-            cardBg.setColor(Color.parseColor("#DF0E1526"));
+            cardBg.setColor(Color.parseColor("#E80C1324"));
             cardBg.setStroke(dp(isSelected ? 2 : 1),
-                    isSelected ? Color.parseColor("#00E5FF") : Color.parseColor("#28FFFFFF"));
+                    isSelected ? item.accentColor : Color.parseColor("#2AFFFFFF"));
             h.cardRoot.setBackground(cardBg);
 
-            GradientDrawable artBg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{item.gradStart, item.gradEnd}
-            );
-            artBg.setCornerRadii(new float[]{dp(14), dp(14), dp(14), dp(14), 0, 0, 0, 0});
-            h.artBanner.setBackground(artBg);
-
-            if (item.icon != null) {
-                h.ivIcon.setImageBitmap(item.icon);
-                h.ivIcon.clearColorFilter();
-                h.ivIcon.setVisibility(View.VISIBLE);
-            } else {
-                h.ivIcon.setImageResource(item.kind == ItemKind.QUICK_PRESET
-                        ? R.drawable.icon_gamepad
-                        : R.drawable.icon_container);
-                h.ivIcon.setColorFilter(Color.parseColor("#DDFFFFFF"));
-                h.ivIcon.setVisibility(View.VISIBLE);
-            }
-
+            h.artView.configure(item.title, item.gradStart, item.gradEnd, item.accentColor, item.icon);
             h.tvBadge.setText(item.badge);
             h.tvTitle.setText(item.title);
             h.tvSub.setText(item.subtitle);
             h.tvSpecs.setText(item.specs);
+            h.tvSpecs.setTextColor(item.accentColor);
 
-            float targetScale = isSelected ? 1.02f : 0.96f;
+            float targetScale = isSelected ? 1.03f : 0.95f;
             h.cardRoot.setScaleX(targetScale);
             h.cardRoot.setScaleY(targetScale);
 

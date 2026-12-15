@@ -6,7 +6,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.os.BatteryManager;
+import android.os.Environment;
 import android.os.Process;
+import android.os.StatFs;
 import android.os.SystemClock;
 
 import java.io.BufferedReader;
@@ -96,6 +98,16 @@ public final class S24UMemoryGuard {
     }
 
     private S24UMemoryGuard() {}
+
+    public static double getFreeStorageGb() {
+        try {
+            StatFs stat = new StatFs(Environment.getDataDirectory().getPath());
+            long availBytes = stat.getAvailableBytes();
+            return availBytes / (1024.0 * 1024.0 * 1024.0);
+        } catch (Throwable ignored) {
+            return -1.0;
+        }
+    }
 
     public static Snapshot sample(Context context) {
         ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
