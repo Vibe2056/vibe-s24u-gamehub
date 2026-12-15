@@ -121,6 +121,11 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
                 "import com.winlator.cmod.s24u.VibeConsoleFragment;\nimport com.winlator.cmod.xenvironment.ImageFsInstaller;",
             ),
             (
+                "        drawerLayout = findViewById(R.id.DrawerLayout);",
+                "        drawerLayout = findViewById(R.id.DrawerLayout);\n"
+                "        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);",
+            ),
+            (
                 '        isDarkMode = sharedPreferences.getBoolean("dark_mode", false);',
                 '        isDarkMode = sharedPreferences.getBoolean("dark_mode", true);',
             ),
@@ -264,7 +269,7 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
         [
             (
                 "import com.winlator.cmod.widget.FrameRating;",
-                "import com.winlator.cmod.s24u.S24UProfileManager;\nimport com.winlator.cmod.widget.FrameRating;",
+                "import com.winlator.cmod.s24u.S24UProfileManager;\nimport com.winlator.cmod.s24u.VibeEnginePrefs;\nimport com.winlator.cmod.widget.FrameRating;",
             ),
             (
                 "        preloaderDialog.show(R.string.starting_up);",
@@ -297,7 +302,8 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
                 "                if (parsed > 0) configuredVramMb = parsed;\n"
                 "            }\n"
                 "        } catch (NumberFormatException ignored) {}\n"
-                "        S24UProfileManager.applyLowRamGuardEnvVars(envVars, configuredVramMb);",
+                "        S24UProfileManager.applyLowRamGuardEnvVars(envVars, configuredVramMb);\n"
+                "        VibeEnginePrefs.applyToRuntimeEnv(this, envVars);",
             ),
             (
                 "    @Override\n"
