@@ -1,0 +1,102 @@
+name: Build Custom VIBE S24U Adreno 750 Turnip Driver (Mesa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mesa_ref:
+        description: 'Mesa git branch or tag (default: main)'
+        required: false
+        default: 'main'
+
+jobs:
+  build-adreno750-turnip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Install Meson, Ninja, and Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build python3-mako flex bison glslang-tools zip patchelf
+
+      - name: Locate Android NDK 27
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;27.0.12077973"
+          echo "NDK_DIR=$SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Shallow Clone Upstream Mesa (Freedreno / Turnip)
+        run: |
+          git clone --depth 1 --branch "${{ github.event.inputs.mesa_ref || 'main' }}" https://gitlab.freedesktop.org/mesa/mesa.git mesa-src
+
+      - name: Generate Snapdragon 8 Gen 3 (Cortex-X4 + Adreno 750) Meson Cross File
+        run: |
+          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat > android-arm64-s24u.ini <<EOF
+          [binaries]
+          c = ['$TOOLCHAIN/aarch64-linux-android34-clang', '-O3', '-mcpu=cortex-x4', '-fno-semantic-interposition']
+          cpp = ['$TOOLCHAIN/aarch64-linux-android34-clang++', '-O3', '-mcpu=cortex-x4', '-fno-semantic-interposition']
+          ar = '$TOOLCHAIN/llvm-ar'
+          strip = '$TOOLCHAIN/llvm-strip'
+          pkg-config = 'false'
+
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          EOF
+
+      - name: Compile Custom Adreno 750 Mesa Turnip Vulkan Driver
+        working-directory: ./mesa-src
+        run: |
+          meson setup build-s24u \
+            --cross-file ../android-arm64-s24u.ini \
+            -Dbuildtype=release \
+            -Dplatforms=android \
+            -Dplatform-sdk-version=34 \
+            -Dandroid-stub=true \
+            -Dgallium-drivers= \
+            -Dvulkan-drivers=freedreno \
+            -Dfreedreno-kmds=kgsl \
+            -Dglx=disabled \
+            -Degl=disabled \
+            -Dgles1=disabled \
+            -Dgles2=disabled \
+            -Dllvm=disabled \
+            -Db_lto=true
+          ninja -C build-s24u src/freedreno/vulkan/libvulkan_freedreno.so
+
+      - name: Package AdrenoTools Driver Zip for VIBE GameHub
+        run: |
+          mkdir -p pkg dist
+          SO_PATH="mesa-src/build-s24u/src/freedreno/vulkan/libvulkan_freedreno.so"
+          test -f "$SO_PATH"
+          cp "$SO_PATH" pkg/vulkan.adreno.so
+          patchelf --set-soname vulkan.adreno.so pkg/vulkan.adreno.so || true
+          MESA_VER=$(cat mesa-src/VERSION | tr -d '\r\n')
+          SHORT_SHA=$(git -C mesa-src rev-parse --short HEAD)
+          cat > pkg/meta.json <<EOF
+          {
+            "schemaVersion": 1,
+            "name": "VIBE-S24U-Turnip-${MESA_VER}-${SHORT_SHA}",
+            "description": "Custom Cortex-X4 + Adreno 750 LTO Turnip Vulkan driver built for VIBE GameHub (Galaxy S24 Ultra)",
+            "author": "VIBE S24U Builder",
+            "packageVersion": "1",
+            "vendor": "Mesa",
+            "driverVersion": "${MESA_VER} (${SHORT_SHA})",
+            "minApi": 28,
+            "libraryName": "vulkan.adreno.so"
+          }
+          EOF
+          (cd pkg && zip -9 -r ../dist/VIBE-S24U-Turnip-Adreno750.zip meta.json vulkan.adreno.so)
+          ls -lh dist/VIBE-S24U-Turnip-Adreno750.zip
+
+      - name: Upload Custom S24U Turnip Driver Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VIBE-S24U-Turnip-Adreno750-Driver
+          path: dist/VIBE-S24U-Turnip-Adreno750.zip
+          retention-days: 90
