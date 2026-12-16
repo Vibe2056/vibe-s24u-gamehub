@@ -8,6 +8,7 @@ import android.view.WindowManager;
 import android.widget.TextView;
 
 import com.winlator.cmod.R;
+import com.winlator.cmod.s24u.S24ULaunchHelper;
 import com.winlator.cmod.s24u.VibeSplashView;
 
 public class PreloaderDialog {
@@ -32,6 +33,7 @@ public class PreloaderDialog {
         if (window != null) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            S24ULaunchHelper.applyFullscreenWindowFlags(window);
         }
     }
 
@@ -64,6 +66,7 @@ public class PreloaderDialog {
         if (window != null) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            S24ULaunchHelper.applyFullscreenWindowFlags(window);
         }
         vibeDialog.show();
     }
