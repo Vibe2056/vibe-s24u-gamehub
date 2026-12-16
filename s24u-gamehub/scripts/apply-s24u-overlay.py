@@ -301,7 +301,7 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
             ),
             (
                 '    public static final String DEFAULT_ENV_VARS = "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform,sysmem DXVK_HUD=devinfo,fps,frametimes,gpuload,version,api MANGOHUD=0 MANGOHUD_CONFIG=engine_version,gpu_stats=0";',
-                '    public static final String DEFAULT_ENV_VARS = "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512M mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform WINEDEBUG=-all DXVK_LOG_LEVEL=none VKD3D_DEBUG=none VKD3D_CONFIG=no_upload_hvv MALLOC_ARENA_MAX=2 MANGOHUD=0";',
+                '    public static final String DEFAULT_ENV_VARS = "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512M mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform,sysmem WINEDEBUG=-all DXVK_LOG_LEVEL=none VKD3D_DEBUG=none VKD3D_CONFIG=no_upload_hvv MALLOC_ARENA_MAX=2 MANGOHUD=0";',
             ),
             (
                 '    public static final String DEFAULT_DXWRAPPERCONFIG = "version=" + DefaultVersion.DXVK + ",framerate=0,maxDeviceMemory=0,async=0,asyncCache=0" + ",vkd3dVersion=" + DefaultVersion.VKD3D + ",vkd3dLevel=12_1";',
@@ -438,6 +438,31 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
                 "        } catch (NumberFormatException ignored) {}\n"
                 "        S24UProfileManager.applyLowRamGuardEnvVars(envVars, configuredVramMb);\n"
                 "        VibeEnginePrefs.applyToRuntimeEnv(this, envVars);",
+            ),
+            (
+                "        if (container != null && container.isShowFPS()) {\n"
+                "            frameRating = new FrameRating(this, container);\n"
+                "            frameRating.setVisibility(View.GONE);\n"
+                "            rootView.addView(frameRating);\n"
+                "        }",
+                "        if (container != null && container.isShowFPS()) {\n"
+                "            frameRating = new FrameRating(this, container);\n"
+                "            frameRating.setVisibility(View.VISIBLE);\n"
+                "            rootView.addView(frameRating);\n"
+                "        }",
+            ),
+            (
+                "        else if (frameRatingWindowId != -1) {\n"
+                "            frameRatingWindowId = -1;\n"
+                '            Log.d("XServerDisplayActivity", "Hiding hud for Window " + window.getName());\n'
+                "            runOnUiThread(() -> frameRating.setVisibility(View.GONE));\n"
+                "            frameRating.reset();\n"
+                "        }",
+                "        else if (frameRatingWindowId != -1) {\n"
+                "            frameRatingWindowId = -1;\n"
+                '            Log.d("XServerDisplayActivity", "Resetting FPS on window unmap (keeping live VIBE HUD visible)");\n'
+                "            frameRating.reset();\n"
+                "        }",
             ),
             (
                 "    @Override\n"
