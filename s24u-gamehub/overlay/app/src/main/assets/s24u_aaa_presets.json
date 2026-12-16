@@ -32,28 +32,31 @@
   "presets": [
     {
       "id": "rdr2_s24u",
-      "name": "Red Dead Redemption 2 — S24U Max FPS & Anti-OOM",
-      "description": "Fixes single-digit FPS and loading crashes on S24 Ultra. Uses Mesa Turnip (Adreno 750), FEXCore 2507 (ARM64EC), VKD3D 2.14.1, 960x544, 3.5 GB VRAM cap, and 2 compiler threads.",
+      "name": "Red Dead Redemption 2 — S24U Vulkan & Anti-Black-Screen",
+      "description": "Fixes black screen & single-digit FPS on S24 Ultra. Uses Native Vulkan system.xml, Turnip SYSMEM, safe FEXCore 2507 (fixes Launcher.exe hangs), 960x544, and 3.5 GB VRAM cap.",
       "matchKeywords": ["rdr2", "red dead", "reddead"],
-      "executableHints": ["RDR2.exe"],
-      "recommendedDriverHint": "Turnip 25.x / 26.x (Auto or GMEM for Adreno 750)",
-      "inGameTips": "In-Game RDR2 Settings: Graphics Preset = Low, Shadows = Low, Depth of Field = OFF, Water/Reflections = Low, FSR 2 = Performance, VSync = Off (30 FPS cap handled by engine).",
+      "executableHints": ["RDR2.exe", "Launcher.exe"],
+      "recommendedDriverHint": "Turnip 25.x / 26.x (SYSMEM safe mode for RDR2)",
+      "inGameTips": "In-Game RDR2 Settings: Graphics API = Vulkan (-vulkan -ignorepipelinecache), Preset = Low, Windowed = On, Shadows/Water = Low, FSR 2 = Performance, VSync = Off.",
       "screenSize": "960x544",
       "graphicsDriver": "wrapper",
       "graphicsDriverConfig": "version=turnip25.1.0;blacklistedExtensions=;maxDeviceMemory=3584;adrenotoolsTurnip=1;frameSync=Normal",
-      "dxwrapper": "vkd3d",
+      "dxwrapper": "dxvk",
       "dxwrapperConfig": "version=2.3.1-arm64ec-gplasync,framerate=30,maxDeviceMemory=3584,async=1,asyncCache=1,vkd3dVersion=2.14.1-0,vkd3dLevel=12_1",
       "audioDriver": "alsa-reflector",
       "emulator": "FEXCore",
       "cpuList": "2,3,4,5,6,7",
       "cpuListWoW64": "2,3,4,5,6,7",
       "envVars": {
-        "TU_DEBUG": "noconform",
+        "TU_DEBUG": "noconform,sysmem",
+        "MESA_VK_WSI_PRESENT_MODE": "fifo",
         "VKD3D_CONFIG": "no_upload_hvv",
-        "VKD3D_FEATURE_LEVEL": "12_1",
+        "WINE_CPU_TOPOLOGY": "6:2,3,4,5,6,7",
         "DXVK_FRAME_RATE": "30",
         "FEX_TSOENABLED": "1",
-        "FEX_MULTIBLOCK": "1"
+        "FEX_HALFBARRIERTSOENABLED": "0",
+        "FEX_X87REDUCEDPRECISION": "0",
+        "FEX_MULTIBLOCK": "0"
       }
     },
     {
