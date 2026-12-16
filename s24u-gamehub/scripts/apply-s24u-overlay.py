@@ -52,6 +52,9 @@ def copy_overlay(overlay_dir: Path, target_dir: Path) -> int:
     for src in overlay_dir.rglob("*"):
         if src.is_file():
             rel = src.relative_to(overlay_dir)
+            # Keep build-time icon source out of winlator-src root
+            if len(rel.parts) == 1 and rel.name.startswith("vibe_app_icon."):
+                continue
             dst = target_dir / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
@@ -60,10 +63,104 @@ def copy_overlay(overlay_dir: Path, target_dir: Path) -> int:
     return copied
 
 
+def generate_vibe_launcher_icons(overlay_dir: Path, target_dir: Path) -> None:
+    icon_src = None
+    for candidate in ("vibe_app_icon.png", "vibe_app_icon.jpg"):
+        p = overlay_dir / candidate
+        if p.is_file():
+            icon_src = p
+            break
+    if icon_src is None:
+        print("  [icon] No vibe_app_icon found in overlay — keeping default launcher icons.")
+        return
+
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError as exc:
+        raise RuntimeError(
+            "Pillow (PIL) is required to package the custom VIBE gaming app icon. "
+            "Install it with: python3 -m pip install pillow"
+        ) from exc
+
+    res_dir = target_dir / "app/src/main/res"
+    src_img = Image.open(icon_src).convert("RGBA")
+    lanczos = getattr(Image, "Resampling", Image).LANCZOS
+    bg_hex = "#070B14"
+    bg_rgba = (7, 11, 20, 255)
+
+    # Standard Android mipmap sizes: (legacy/round px, adaptive 108dp fg/bg px)
+    densities = {
+        "mdpi": (48, 108),
+        "hdpi": (72, 162),
+        "xhdpi": (96, 216),
+        "xxhdpi": (144, 324),
+        "xxxhdpi": (192, 432),
+    }
+
+    for density, (legacy_px, adaptive_px) in densities.items():
+        mip_dir = res_dir / f"mipmap-{density}"
+        mip_dir.mkdir(parents=True, exist_ok=True)
+
+        # 1. Legacy square icon (ic_launcher.png)
+        sq = src_img.resize((legacy_px, legacy_px), lanczos)
+        sq.save(mip_dir / "ic_launcher.png", "PNG")
+
+        # 2. Legacy round icon (ic_launcher_round.png)
+        mask = Image.new("L", (legacy_px, legacy_px), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, legacy_px - 1, legacy_px - 1), fill=255)
+        rnd = Image.new("RGBA", (legacy_px, legacy_px), (0, 0, 0, 0))
+        rnd.paste(sq, (0, 0), mask)
+        rnd.save(mip_dir / "ic_launcher_round.png", "PNG")
+
+        # 3. Adaptive foreground (108dp canvas with crest scaled cleanly into ~74% safe zone
+        #    so Samsung One UI squircle/circle masking never clips the neon wings)
+        fg = Image.new("RGBA", (adaptive_px, adaptive_px), bg_rgba)
+        inner_px = max(1, int(round(adaptive_px * 0.74)))
+        inner = src_img.resize((inner_px, inner_px), lanczos)
+        offset = (adaptive_px - inner_px) // 2
+        fg.paste(inner, (offset, offset), inner)
+        fg.save(mip_dir / "ic_launcher_foreground.png", "PNG")
+
+        # 4. Adaptive background (solid obsidian #070B14)
+        bg = Image.new("RGBA", (adaptive_px, adaptive_px), bg_rgba)
+        bg.save(mip_dir / "ic_launcher_background.png", "PNG")
+
+        # 5. Remove legacy Winlator monochrome icon so themed icons never revert to stock Winlator
+        mono = mip_dir / "ic_launcher_monochrome.png"
+        if mono.exists():
+            mono.unlink()
+
+    # 6. Adaptive icon XMLs & background color resource
+    anydpi_dir = res_dir / "mipmap-anydpi-v26"
+    anydpi_dir.mkdir(parents=True, exist_ok=True)
+    adaptive_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/ic_launcher_background" />\n'
+        '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+        '</adaptive-icon>\n'
+    )
+    (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+    (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+
+    values_dir = res_dir / "values"
+    values_dir.mkdir(parents=True, exist_ok=True)
+    bg_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<resources>\n'
+        f'    <color name="ic_launcher_background">{bg_hex}</color>\n'
+        '</resources>\n'
+    )
+    (values_dir / "ic_launcher_background.xml").write_text(bg_xml, encoding="utf-8")
+    print(f"  [icon] Generated VIBE gaming app launcher icons across all 5 mipmap densities from {icon_src.name}")
+
+
 def apply_all(target_dir: Path, overlay_dir: Path) -> None:
     print(f"=== Step 1: Copying VIBE S24U overlay files from {overlay_dir} ===")
     copied = copy_overlay(overlay_dir, target_dir)
-    print(f"Copied {copied} overlay file(s).\n")
+    print(f"Copied {copied} overlay file(s).")
+    generate_vibe_launcher_icons(overlay_dir, target_dir)
+    print()
 
     print("=== Step 2: Applying surgical source patches ===")
 
@@ -105,6 +202,7 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
                 '        <activity\n'
                 '            android:name="com.winlator.cmod.XServerDisplayActivity"\n'
                 '            android:process=":game"\n'
+                '            android:taskAffinity="com.winlator.cmod.game"\n'
                 '            android:theme="@style/AppThemeFullscreen"\n'
                 '            android:launchMode="singleTask"',
             ),
@@ -118,12 +216,23 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
         [
             (
                 "import com.winlator.cmod.xenvironment.ImageFsInstaller;",
-                "import com.winlator.cmod.s24u.VibeConsoleFragment;\nimport com.winlator.cmod.xenvironment.ImageFsInstaller;",
+                "import com.winlator.cmod.s24u.S24ULaunchHelper;\nimport com.winlator.cmod.s24u.VibeConsoleFragment;\nimport com.winlator.cmod.xenvironment.ImageFsInstaller;",
             ),
             (
                 "        drawerLayout = findViewById(R.id.DrawerLayout);",
+                "        S24ULaunchHelper.applyEdgeToEdgeFullscreen(this);\n"
                 "        drawerLayout = findViewById(R.id.DrawerLayout);\n"
+                "        drawerLayout.setOnApplyWindowInsetsListener((view, windowInsets) -> windowInsets.replaceSystemWindowInsets(0, 0, 0, 0));\n"
                 "        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);",
+            ),
+            (
+                "    private void setMenuItemTextColor(MenuItem menuItem, int color) {",
+                "    @Override\n"
+                "    public void onWindowFocusChanged(boolean hasFocus) {\n"
+                "        super.onWindowFocusChanged(hasFocus);\n"
+                "        if (hasFocus) S24ULaunchHelper.applyEdgeToEdgeFullscreen(this);\n"
+                "    }\n\n"
+                "    private void setMenuItemTextColor(MenuItem menuItem, int color) {",
             ),
             (
                 '        isDarkMode = sharedPreferences.getBoolean("dark_mode", false);',
@@ -207,6 +316,10 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
                 "    private boolean showFPS = true;",
             ),
             (
+                "    private boolean fullscreenStretched;",
+                "    private boolean fullscreenStretched = true;",
+            ),
+            (
                 "    public static String getFallbackCPUList() {\n"
                 '        String cpuList = "";\n'
                 "        int numProcessors = Runtime.getRuntime().availableProcessors();\n"
@@ -269,18 +382,39 @@ def apply_all(target_dir: Path, overlay_dir: Path) -> None:
         [
             (
                 "import com.winlator.cmod.widget.FrameRating;",
-                "import com.winlator.cmod.s24u.S24UProfileManager;\nimport com.winlator.cmod.s24u.VibeEnginePrefs;\nimport com.winlator.cmod.widget.FrameRating;",
+                "import com.winlator.cmod.s24u.S24ULaunchHelper;\nimport com.winlator.cmod.s24u.S24UProfileManager;\nimport com.winlator.cmod.s24u.VibeEnginePrefs;\nimport com.winlator.cmod.widget.FrameRating;",
+            ),
+            (
+                "        AppUtils.hideSystemUI(this);\n"
+                "        AppUtils.keepScreenOn(this);",
+                "        S24ULaunchHelper.applyEdgeToEdgeFullscreen(this);\n"
+                "        AppUtils.keepScreenOn(this);",
+            ),
+            (
+                "    @Override\n"
+                "    public void onWindowFocusChanged(boolean hasFocus) {\n"
+                "        super.onWindowFocusChanged(hasFocus);",
+                "    @Override\n"
+                "    public void onWindowFocusChanged(boolean hasFocus) {\n"
+                "        super.onWindowFocusChanged(hasFocus);\n"
+                "        if (hasFocus) S24ULaunchHelper.applyEdgeToEdgeFullscreen(this);",
             ),
             (
                 "        preloaderDialog.show(R.string.starting_up);",
-                "        String vibeSplashTitle = (shortcut != null && shortcut.name != null && !shortcut.name.isEmpty())\n"
-                "                ? shortcut.name\n"
-                '                : (container != null && container.getName() != null ? container.getName() : "WINDOWS ENGINE");\n'
-                "        String vibeSplashDriver = this.graphicsDriverConfig != null\n"
-                '                ? this.graphicsDriverConfig.getOrDefault("version", DefaultVersion.WRAPPER)\n'
-                "                : DefaultVersion.WRAPPER;\n"
-                '        String vibeSplashBadge = "S24 ULTRA  •  " + vibeSplashDriver + "  •  " + emulator + "  •  " + dxwrapper.toUpperCase();\n'
-                "        preloaderDialog.showVibeSplash(vibeSplashTitle, vibeSplashBadge);",
+                "        try {\n"
+                "            String vibeSplashTitle = (shortcut != null && shortcut.name != null && !shortcut.name.isEmpty())\n"
+                "                    ? shortcut.name\n"
+                '                    : (container != null && container.getName() != null ? container.getName() : "WINDOWS ENGINE");\n'
+                "            String vibeSplashDriver = this.graphicsDriverConfig != null\n"
+                '                    ? this.graphicsDriverConfig.getOrDefault("version", DefaultVersion.WRAPPER)\n'
+                "                    : DefaultVersion.WRAPPER;\n"
+                '            String vibeEmu = (emulator != null && !emulator.isEmpty()) ? emulator : "FEXCore";\n'
+                '            String vibeDx = (dxwrapper != null && !dxwrapper.isEmpty()) ? dxwrapper.toUpperCase() : "DXVK";\n'
+                '            String vibeSplashBadge = "S24 ULTRA  •  " + vibeSplashDriver + "  •  " + vibeEmu + "  •  " + vibeDx;\n'
+                "            preloaderDialog.showVibeSplash(vibeSplashTitle, vibeSplashBadge);\n"
+                "        } catch (Throwable ignored) {\n"
+                "            preloaderDialog.show(R.string.starting_up);\n"
+                "        }",
             ),
             (
                 "        // Merge overrideEnvVars if present\n"
