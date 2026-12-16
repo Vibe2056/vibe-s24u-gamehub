@@ -42,14 +42,14 @@ public final class VibeEnginePrefs {
              .putInt(KEY_VRAM_CAP_MB, 4096)
              .putInt(KEY_FPS_CAP, 40);
         } else if ("anti_oom".equals(mode)) {
-            e.putBoolean(KEY_TURNIP_GMEM, true)
-             .putBoolean(KEY_FEX_FAST_MATH, true)
+            e.putBoolean(KEY_TURNIP_GMEM, false)
+             .putBoolean(KEY_FEX_FAST_MATH, false)
              .putBoolean(KEY_UPSCALING_CAS, false)
              .putInt(KEY_VRAM_CAP_MB, 3072)
              .putInt(KEY_FPS_CAP, 30);
         } else {
-            e.putBoolean(KEY_TURNIP_GMEM, true)
-             .putBoolean(KEY_FEX_FAST_MATH, true)
+            e.putBoolean(KEY_TURNIP_GMEM, false)
+             .putBoolean(KEY_FEX_FAST_MATH, false)
              .putBoolean(KEY_UPSCALING_CAS, false)
              .putInt(KEY_VRAM_CAP_MB, 3584)
              .putInt(KEY_FPS_CAP, 30);
@@ -58,7 +58,7 @@ public final class VibeEnginePrefs {
     }
 
     public static boolean isTurnipGmem(Context ctx) {
-        return prefs(ctx).getBoolean(KEY_TURNIP_GMEM, true);
+        return prefs(ctx).getBoolean(KEY_TURNIP_GMEM, false);
     }
 
     public static void setTurnipGmem(Context ctx, boolean enabled) {
@@ -66,7 +66,7 @@ public final class VibeEnginePrefs {
     }
 
     public static boolean isFexFastMath(Context ctx) {
-        return prefs(ctx).getBoolean(KEY_FEX_FAST_MATH, true);
+        return prefs(ctx).getBoolean(KEY_FEX_FAST_MATH, false);
     }
 
     public static void setFexFastMath(Context ctx, boolean enabled) {
@@ -118,7 +118,7 @@ public final class VibeEnginePrefs {
             envVars.put("TU_DEBUG", "noconform,sysmem");
         }
 
-        // 2. FEXCore Snapdragon 8 Gen 3 fast-path translation flags (15-30% CPU boost in RDR2 / Spider-Man)
+        // 2. FEXCore Snapdragon 8 Gen 3 translation flags (Safe Accurate default prevents RDR2/Launcher.exe deadlocks)
         if (isFexFastMath(ctx)) {
             envVars.put("FEX_TSOENABLED", "1");
             envVars.put("FEX_HALFBARRIERTSOENABLED", "1");
@@ -127,6 +127,7 @@ public final class VibeEnginePrefs {
             envVars.put("FEX_MAXINST", "5000");
         } else {
             envVars.put("FEX_TSOENABLED", "1");
+            envVars.put("FEX_HALFBARRIERTSOENABLED", "0");
             envVars.put("FEX_X87REDUCEDPRECISION", "0");
             envVars.put("FEX_MULTIBLOCK", "0");
         }
@@ -139,12 +140,14 @@ public final class VibeEnginePrefs {
             envVars.put("VKBASALT_CONFIG", "effects=cas;casSharpness=0.75;enableOnLaunch=True");
         }
 
-        // 4. Frame Gen & Smooth Pacing hooks
+        // 4. Frame Gen & Smooth Pacing hooks (preserve explicit fifo present mode for RDR2 Vulkan stability)
         String fgMode = getFrameGenMode(ctx);
         if ("async_smooth".equals(fgMode) || "fsr3_optiscaler".equals(fgMode)) {
             envVars.put("DXVK_ASYNC", "1");
             envVars.put("DXVK_GPLASYNCCACHE", "1");
-            envVars.put("MESA_VK_WSI_PRESENT_MODE", "mailbox");
+            if (!"fifo".equals(envVars.get("MESA_VK_WSI_PRESENT_MODE"))) {
+                envVars.put("MESA_VK_WSI_PRESENT_MODE", "mailbox");
+            }
             envVars.put("VKD3D_CONFIG", "no_upload_hvv");
             if ("fsr3_optiscaler".equals(fgMode)) {
                 // Enables OptiScaler DXGI/FSR3 Frame Generation DLL hook when installed into the game directory

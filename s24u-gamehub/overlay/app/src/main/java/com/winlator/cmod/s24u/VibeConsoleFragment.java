@@ -553,10 +553,55 @@ public class VibeConsoleFragment extends Fragment {
     private void handleEditAction() {
         if (displayedItems.isEmpty()) return;
         ConsoleItem item = displayedItems.get(selectedIndex);
-        if (item.kind == ItemKind.CONTAINER && item.container != null) {
-            openContainerEditor(item.container.id);
-        } else if (item.kind == ItemKind.SHORTCUT && item.shortcut != null) {
-            VibeGameAdvisor.showAdvisorForShortcut(getActivity(), item.shortcut);
+        Context ctx = getContext();
+        if (ctx == null) return;
+
+        if (item.kind == ItemKind.SHORTCUT && item.shortcut != null) {
+            CharSequence[] options = new CharSequence[]{
+                    "🎯 Change Game .EXE / Secondary Launcher / Args",
+                    "🛠 1-Tap Fix RDR2 Black Screen (Vulkan + Safe FEX)",
+                    "⚙ Container Settings (Wine, Turnip, Drives, Res)",
+                    "⚡ VIBE Smart Auto-Optimize"
+            };
+            new AlertDialog.Builder(ctx)
+                    .setTitle(item.shortcut.name)
+                    .setItems(options, (d, which) -> {
+                        if (which == 0) {
+                            VibeShortcutEditor.showEditShortcutDialog(getActivity(), item.shortcut, this::reloadLibrary);
+                        } else if (which == 1) {
+                            VibeShortcutEditor.applyRdr2BlackScreenFix(ctx, item.shortcut.container, item.shortcut);
+                            reloadLibrary();
+                        } else if (which == 2) {
+                            openContainerEditor(item.shortcut.container.id);
+                        } else {
+                            VibeGameAdvisor.showAdvisorForShortcut(getActivity(), item.shortcut);
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        } else if (item.kind == ItemKind.CONTAINER && item.container != null) {
+            CharSequence[] options = new CharSequence[]{
+                    "🎯 Add Game / Alternate Launcher (.EXE)",
+                    "🛠 1-Tap Fix RDR2 Black Screen (Vulkan + Safe FEX)",
+                    "⚙ Container Settings (Wine, Turnip, Drives, Res)",
+                    "⚡ Apply S24U AAA Preset"
+            };
+            new AlertDialog.Builder(ctx)
+                    .setTitle(item.container.getName())
+                    .setItems(options, (d, which) -> {
+                        if (which == 0) {
+                            VibeShortcutEditor.showAddGameDialog(getActivity(), item.container, this::reloadLibrary);
+                        } else if (which == 1) {
+                            VibeShortcutEditor.applyRdr2BlackScreenFix(ctx, item.container, null);
+                            reloadLibrary();
+                        } else if (which == 2) {
+                            openContainerEditor(item.container.id);
+                        } else {
+                            S24UProfileManager.showPresetPickerDialog(ctx, item.container, this::reloadLibrary);
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
         }
     }
 
@@ -597,25 +642,50 @@ public class VibeConsoleFragment extends Fragment {
         ensureImageFsReady(() -> {
             Context ctx = getContext();
             if (ctx == null) return;
+            ArrayList<Container> existingContainers = containerManager != null ? containerManager.getContainers() : new ArrayList<>();
             List<JSONObject> presets = S24UProfileManager.loadPresets(ctx);
-            CharSequence[] items = new CharSequence[presets.size() + 1];
-            for (int i = 0; i < presets.size(); i++) {
-                items[i] = "⚡ " + presets.get(i).optString("name", "S24U Preset");
+            int offset = existingContainers.isEmpty() ? 0 : 1;
+            CharSequence[] items = new CharSequence[presets.size() + 1 + offset];
+            if (offset == 1) {
+                items[0] = "🎯 Add Game / Launcher (.EXE) to Existing Container";
             }
-            items[presets.size()] = "⚙ Custom Container (Advanced Editor)";
+            for (int i = 0; i < presets.size(); i++) {
+                items[i + offset] = "⚡ " + presets.get(i).optString("name", "S24U Preset");
+            }
+            items[presets.size() + offset] = "⚙ Custom Container (Advanced Editor)";
 
             new AlertDialog.Builder(ctx)
-                    .setTitle("Create VIBE S24 Ultra Container")
+                    .setTitle("VIBE S24 Ultra — Add Game or Container")
                     .setItems(items, (d, which) -> {
-                        if (which == presets.size()) {
+                        if (offset == 1 && which == 0) {
+                            pickContainerAndAddExe(existingContainers);
+                        } else if (which == presets.size() + offset) {
                             openCustomContainerEditor();
                         } else {
-                            createContainerFromPreset(presets.get(which));
+                            createContainerFromPreset(presets.get(which - offset));
                         }
                     })
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         });
+    }
+
+    private void pickContainerAndAddExe(ArrayList<Container> containers) {
+        if (containers == null || containers.isEmpty()) return;
+        if (containers.size() == 1) {
+            VibeShortcutEditor.showAddGameDialog(getActivity(), containers.get(0), this::reloadLibrary);
+            return;
+        }
+        CharSequence[] names = new CharSequence[containers.size()];
+        for (int i = 0; i < containers.size(); i++) {
+            names[i] = containers.get(i).getName();
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Choose Container for Game .EXE")
+                .setItems(names, (d, which) ->
+                        VibeShortcutEditor.showAddGameDialog(getActivity(), containers.get(which), this::reloadLibrary))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void createContainerFromPreset(JSONObject preset) {
@@ -671,6 +741,9 @@ public class VibeConsoleFragment extends Fragment {
                 preloaderDialog.close();
                 if (!isAdded()) return;
                 if (created != null) {
+                    if ("rdr2_s24u".equals(preset.optString("id", ""))) {
+                        VibeShortcutEditor.applyRdr2BlackScreenFix(requireContext(), created, null);
+                    }
                     Toast.makeText(requireContext(),
                             "Created " + created.getName() + " (" + bestDriver + ")!",
                             Toast.LENGTH_LONG).show();
