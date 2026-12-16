@@ -200,6 +200,7 @@ public class VibeConsoleFragment extends Fragment {
     public void onResume() {
         super.onResume();
         hideLegacyActionBar(true);
+        S24ULaunchHelper.applyEdgeToEdgeFullscreen(getActivity());
         reloadLibrary();
         refreshTelemetryPills();
         uiHandler.removeCallbacks(telemetryTick);
@@ -659,6 +660,7 @@ public class VibeConsoleFragment extends Fragment {
             data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);
             data.put("drives", Container.DEFAULT_DRIVES);
             data.put("showFPS", true);
+            data.put("fullscreenStretched", true);
             data.put("wow64Mode", true);
             data.put("startupSelection", Container.STARTUP_SELECTION_ESSENTIAL);
             data.put("box64Version", DefaultVersion.BOX64);

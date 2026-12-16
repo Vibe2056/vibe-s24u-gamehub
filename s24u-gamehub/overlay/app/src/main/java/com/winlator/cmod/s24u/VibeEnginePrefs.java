@@ -38,13 +38,13 @@ public final class VibeEnginePrefs {
         if ("max_fps".equals(mode)) {
             e.putBoolean(KEY_TURNIP_GMEM, true)
              .putBoolean(KEY_FEX_FAST_MATH, true)
-             .putBoolean(KEY_UPSCALING_CAS, true)
+             .putBoolean(KEY_UPSCALING_CAS, false)
              .putInt(KEY_VRAM_CAP_MB, 4096)
              .putInt(KEY_FPS_CAP, 40);
         } else if ("anti_oom".equals(mode)) {
             e.putBoolean(KEY_TURNIP_GMEM, true)
              .putBoolean(KEY_FEX_FAST_MATH, true)
-             .putBoolean(KEY_UPSCALING_CAS, true)
+             .putBoolean(KEY_UPSCALING_CAS, false)
              .putInt(KEY_VRAM_CAP_MB, 3072)
              .putInt(KEY_FPS_CAP, 30);
         } else {
@@ -74,7 +74,7 @@ public final class VibeEnginePrefs {
     }
 
     public static boolean isUpscalingCas(Context ctx) {
-        return prefs(ctx).getBoolean(KEY_UPSCALING_CAS, true);
+        return prefs(ctx).getBoolean(KEY_UPSCALING_CAS, false);
     }
 
     public static void setUpscalingCas(Context ctx, boolean enabled) {
